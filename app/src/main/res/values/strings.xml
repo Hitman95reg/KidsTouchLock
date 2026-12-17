@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">KidsTouchLock</string>
+    <string name="service_desc">Служба KidsTouchLock для блокировки касаний экрана при тройном нажатии кнопки громкости вверх (himatov.ru).</string>
+</resources>
