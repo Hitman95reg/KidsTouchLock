@@ -152,7 +152,7 @@ class TouchLockService : AccessibilityService() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = 140
+            y = 380
         }
 
         val bg = GradientDrawable().apply {
