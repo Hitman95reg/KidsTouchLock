@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -21,6 +22,7 @@ class TouchLockService : AccessibilityService() {
 
     private var pressCount = 0
     private var lastPressTime = 0L
+    private var lastTouchToastTime = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -28,7 +30,7 @@ class TouchLockService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP && event.action == KeyEvent.ACTION_DOWN) {
+        if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && event.action == KeyEvent.ACTION_DOWN) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastPressTime <= 1200L) {
                 pressCount++
@@ -82,11 +84,21 @@ class TouchLockService : AccessibilityService() {
 
         lockView = View(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
+            setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_DOWN) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastTouchToastTime > 2000L) {
+                        lastTouchToastTime = now
+                        Toast.makeText(this@TouchLockService, "Экран на защите", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                true
+            }
         }
 
         windowManager?.addView(lockView, params)
         isLocked = true
-        Toast.makeText(this, "🔒 KidsTouchLock: экран заблокирован", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Защита касаний включена", Toast.LENGTH_SHORT).show()
     }
 
     private fun unlockScreen() {
@@ -95,7 +107,7 @@ class TouchLockService : AccessibilityService() {
             lockView = null
         }
         isLocked = false
-        Toast.makeText(this, "🔓 KidsTouchLock: экран разблокирован", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Защита касаний выключена", Toast.LENGTH_SHORT).show()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
