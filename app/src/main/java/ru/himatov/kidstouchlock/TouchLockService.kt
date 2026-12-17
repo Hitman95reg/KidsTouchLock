@@ -3,7 +3,10 @@ package ru.himatov.kidstouchlock
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
@@ -12,17 +15,21 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import android.widget.Toast
+import android.widget.TextView
 
 class TouchLockService : AccessibilityService() {
 
     private var windowManager: WindowManager? = null
     private var lockView: View? = null
+    private var bannerView: TextView? = null
     private var isLocked = false
 
     private var pressCount = 0
     private var lastPressTime = 0L
-    private var lastTouchToastTime = 0L
+    private var lastTouchBannerTime = 0L
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val hideBannerRunnable = Runnable { removeBanner() }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -57,10 +64,7 @@ class TouchLockService : AccessibilityService() {
     }
 
     private fun lockScreen() {
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Нет разрешения поверх окон!", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (!Settings.canDrawOverlays(this)) return
         if (lockView != null) return
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -87,9 +91,9 @@ class TouchLockService : AccessibilityService() {
             setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_DOWN) {
                     val now = SystemClock.elapsedRealtime()
-                    if (now - lastTouchToastTime > 2000L) {
-                        lastTouchToastTime = now
-                        Toast.makeText(this@TouchLockService, "Экран на защите", Toast.LENGTH_SHORT).show()
+                    if (now - lastTouchBannerTime > 2000L) {
+                        lastTouchBannerTime = now
+                        showOverlayBanner("Экран на защите")
                     }
                 }
                 true
@@ -98,16 +102,70 @@ class TouchLockService : AccessibilityService() {
 
         windowManager?.addView(lockView, params)
         isLocked = true
-        Toast.makeText(this, "Защита касаний включена", Toast.LENGTH_SHORT).show()
+        showOverlayBanner("Защита касаний включена")
     }
 
     private fun unlockScreen() {
         lockView?.let {
-            windowManager?.removeView(it)
+            try {
+                windowManager?.removeView(it)
+            } catch (_: Exception) {}
             lockView = null
         }
         isLocked = false
-        Toast.makeText(this, "Защита касаний выключена", Toast.LENGTH_SHORT).show()
+        showOverlayBanner("Защита касаний выключена")
+    }
+
+    private fun showOverlayBanner(message: String) {
+        if (!Settings.canDrawOverlays(this)) return
+        handler.removeCallbacks(hideBannerRunnable)
+        removeBanner()
+
+        val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            layoutType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = 140
+        }
+
+        val bg = GradientDrawable().apply {
+            setColor(Color.parseColor("#DD1E1E1E"))
+            cornerRadius = 50f
+        }
+
+        bannerView = TextView(this).apply {
+            text = message
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            background = bg
+            setPadding(48, 24, 48, 24)
+        }
+
+        try {
+            windowManager?.addView(bannerView, params)
+            handler.postDelayed(hideBannerRunnable, 2000L)
+        } catch (_: Exception) {}
+    }
+
+    private fun removeBanner() {
+        bannerView?.let {
+            try {
+                windowManager?.removeView(it)
+            } catch (_: Exception) {}
+            bannerView = null
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -116,6 +174,8 @@ class TouchLockService : AccessibilityService() {
     }
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacks(hideBannerRunnable)
+        removeBanner()
         unlockScreen()
     }
 }
