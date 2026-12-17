@@ -1,6 +1,10 @@
 package ru.himatov.kidstouchlock
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -31,9 +35,18 @@ class TouchLockService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val hideBannerRunnable = Runnable { removeBanner() }
 
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF && isLocked) {
+                unlockScreen(showBanner = false)
+            }
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
@@ -57,7 +70,7 @@ class TouchLockService : AccessibilityService() {
 
     private fun toggleLock() {
         if (isLocked) {
-            unlockScreen()
+            unlockScreen(showBanner = true)
         } else {
             lockScreen()
         }
@@ -105,7 +118,7 @@ class TouchLockService : AccessibilityService() {
         showOverlayBanner("Защита касаний включена")
     }
 
-    private fun unlockScreen() {
+    private fun unlockScreen(showBanner: Boolean = true) {
         lockView?.let {
             try {
                 windowManager?.removeView(it)
@@ -113,7 +126,9 @@ class TouchLockService : AccessibilityService() {
             lockView = null
         }
         isLocked = false
-        showOverlayBanner("Защита касаний выключена")
+        if (showBanner) {
+            showOverlayBanner("Защита касаний выключена")
+        }
     }
 
     private fun showOverlayBanner(message: String) {
@@ -170,12 +185,15 @@ class TouchLockService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {
-        unlockScreen()
+        unlockScreen(showBanner = false)
     }
     override fun onDestroy() {
         super.onDestroy()
+        try {
+            unregisterReceiver(screenOffReceiver)
+        } catch (_: Exception) {}
         handler.removeCallbacks(hideBannerRunnable)
         removeBanner()
-        unlockScreen()
+        unlockScreen(showBanner = false)
     }
 }
